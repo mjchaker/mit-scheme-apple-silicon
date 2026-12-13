@@ -1,0 +1,3 @@
+{
+  "install": "sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mit-scheme texinfo autoconf automake libtool pkg-config libncurses-dev libssl-dev libx11-dev libxt-dev && (cd src && if [ ! -x configure ]; then ./Setup.sh; fi && if [ ! -f Makefile ] || ! grep -q -- '-Wno-error=redundant-decls' microcode/Makefile 2>/dev/null; then ./configure CFLAGS='-g -O2 -fno-strict-aliasing -Wno-error=redundant-decls'; fi)"
+}
