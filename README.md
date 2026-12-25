@@ -213,11 +213,19 @@ disk image. See [ide/README.md](ide/README.md).
 
 ## Upstream bugs found
 
-Three bugs in 12.1 surfaced while porting, two still present in
+Four bugs in 12.1 surfaced while porting, all still present in
 upstream master. They are written up in
 [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md), most notably a use-after-free in
 `fasdump.c` that silently corrupts the primitive table of every FASL
-file dumped on macOS 26+.
+file dumped on macOS 26+, and a heap out-of-bounds reachable from
+`make-bytevector`. Bugs 1-3 are filed on the Savannah tracker.
+
+## Developer documentation
+
+[docs/](docs/README.md) has source-level guides to the microcode, the
+LIAR compiler and its AArch64 backend, the boot sequence and package
+system, the build system, the test framework, and the runtime library.
+They go into more detail than the upstream READMEs.
 
 ## License
 
