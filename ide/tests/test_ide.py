@@ -4,16 +4,20 @@ Run from the repository root:
 
     python3 -m unittest discover -s ide/tests -v
 
-The last test class drives a real ``mit-scheme`` through the same
+LiveInterpreterTests drives a real ``mit-scheme`` through the same
 process/protocol code the GUI uses; it is skipped when no interpreter is
-found (set MIT_SCHEME_EXE to point at one).
+found (set MIT_SCHEME_EXE to point at one).  GuiTests opens the real window
+and also needs Tk and a display; without one, run under ``xvfb-run``.
 """
 
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -414,6 +418,149 @@ class LiveInterpreterTests(unittest.TestCase):
             self.proc.send('(load "%s")\n' % ide.scheme_string(path))
             self.wait_for("ready", timeout=20)
             self.assertIn("42", self.output_text())
+
+
+def _display_available():
+    try:
+        import tkinter
+        tkinter.Tk().destroy()
+        return True
+    except Exception:       # no tkinter, or TclError: no display
+        return False
+
+
+@unittest.skipUnless(SCHEME and _display_available(), "needs mit-scheme, Tk and a display")
+class GuiTests(unittest.TestCase):
+    """The whole application, with a real interpreter."""
+
+    def setUp(self):
+        import tkinter
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        patcher = mock.patch.object(ide.Prefs, "path", staticmethod(lambda: self.path("prefs.json")))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        ide._gui_imports()
+        self.root = tkinter.Tk()
+        self.app = ide.IDE(self.root, ide.parse_args(["--scheme", SCHEME]))
+        self.addCleanup(self.close)
+        self.spin(self.idle, 60)
+
+    def close(self):
+        self.app.editor.text.edit_modified(False)
+        self.app.on_quit()
+
+    def spin(self, condition, timeout=20):
+        deadline = time.time() + timeout
+        while not condition():
+            if time.time() > deadline:
+                self.fail("timed out; console:\n" + self.console()[-2000:])
+            self.root.update()
+            time.sleep(0.005)
+
+    def idle(self):
+        a = self.app
+        return (a.first_dump_done and a.repl_ready and not a.hidden_active
+                and not a.hidden_queue and not a.pending_sends and not a.refresh_wanted)
+
+    def console(self):
+        return self.app.console.text.get("1.0", "end")
+
+    def path(self, name):
+        return os.path.join(self.dir.name, name)
+
+    def test_run_buffer_and_complete(self):
+        self.app.editor.text.insert("end", "(define (thrice x) (* 3 x))\n(display (thrice 111))\n")
+        self.app.run_buffer()
+        self.spin(lambda: "333" in self.console())
+        self.spin(self.idle)
+        self.assertEqual(self.app.index.describe("thrice"), "(thrice x)")
+
+    def test_typeahead_results_are_shown(self):
+        self.app.console.submit("(let loop ((i 0)) (if (< i 3000000) (loop (+ i 1)) 'done))")
+        self.app.console.submit("(+ 40000 2)")
+        self.app.console.submit('(string-append (read-line) "!")')
+        self.app.console.submit("typed")
+        self.spin(lambda: '"typed!"' in self.console())
+        self.assertIn(";Value: done", self.console())
+        self.assertIn(";Value: 40002", self.console())
+
+    def test_stop_during_endless_output(self):
+        self.app.console.submit('(let loop () (display "spam spam") (newline) (loop))')
+        self.spin(lambda: "spam spam\nspam spam" in self.console())
+        slowest, end = 0, time.time() + 1.5
+        while time.time() < end:
+            start = time.time()
+            self.root.update()
+            slowest = max(slowest, time.time() - start)
+        self.assertLess(slowest, 1.0)
+        self.app.interrupt()
+        self.spin(lambda: ";Quit!" in self.console())
+
+    def test_non_utf8_file_is_not_opened(self):
+        path = self.path("latin1.scm")
+        with open(path, "wb") as f:
+            f.write(b"; caf\xe9\n")
+        with mock.patch.object(ide.messagebox, "showerror") as showerror:
+            self.app.open_file(path)
+        showerror.assert_called_once()
+        self.assertIsNone(self.app.editor.path)
+
+    def test_line_endings_survive_a_save(self):
+        for name, data in (("crlf.scm", b"(a)\r\n(b)\r\n"), ("lf.scm", "(\u03bb)\n".encode("utf-8"))):
+            with open(self.path(name), "wb") as f:
+                f.write(data)
+            self.app.open_file(self.path(name))
+            self.assertNotIn("\r", self.app.editor.get_text())
+            self.assertTrue(self.app.save())
+            with open(self.path(name), "rb") as f:
+                self.assertEqual(f.read(), data)
+
+
+@unittest.skipUnless(SCHEME and _display_available(), "needs mit-scheme, Tk and a display")
+class SignalTests(unittest.TestCase):
+    def test_sigterm_stops_the_interpreter(self):
+        with tempfile.TemporaryDirectory() as d:
+            # a stand-in interpreter that records its pid, then becomes Scheme
+            pidfile, exe = os.path.join(d, "pid"), os.path.join(d, "scheme")
+            with open(exe, "w") as f:
+                f.write('#!/bin/sh\necho $$ > "%s"\nexec "%s" "$@"\n' % (pidfile, SCHEME))
+            os.chmod(exe, 0o755)
+            env = dict(os.environ, HOME=d, XDG_CONFIG_HOME=d)
+            p = subprocess.Popen([sys.executable, ide.__file__, "--scheme", exe], env=env)
+            try:
+                deadline = time.time() + 20
+                while not (os.path.exists(pidfile) and os.path.getsize(pidfile)):
+                    self.assertLess(time.time(), deadline, "the interpreter did not start")
+                    time.sleep(0.05)
+                time.sleep(1)
+                with open(pidfile) as f:
+                    pid = int(f.read())
+                p.send_signal(signal.SIGTERM)
+                self.assertEqual(p.wait(timeout=10), 128 + signal.SIGTERM)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+            finally:
+                p.kill()
+                p.wait()
+
+
+class AppBundleTests(unittest.TestCase):
+    """The bundle is plain files and sh, so it can be checked off macOS."""
+
+    def test_launcher_passes_only_its_own_arguments(self):
+        make_app = os.path.join(os.path.dirname(ide.__file__), "macos", "make-app.sh")
+        with tempfile.TemporaryDirectory() as d:
+            python = os.path.join(d, "python")
+            with open(python, "w") as f:
+                f.write('#!/bin/sh\n[ "$1" = -c ] && exit 0\nshift\nprintf "<%s>" "$@"\n')
+            os.chmod(python, 0o755)
+            subprocess.run(["sh", make_app, "-o", d], check=True, stdout=subprocess.DEVNULL)
+            launcher = os.path.join(d, "MIT Scheme IDE.app", "Contents", "MacOS", "mit-scheme-ide")
+            env = dict(os.environ, MIT_SCHEME_IDE_PYTHON=python)
+            for args, expected in (([], "<>"), (["my file.scm"], "<my file.scm>")):
+                out = subprocess.run([launcher] + args, env=env, check=True, stdout=subprocess.PIPE)
+                self.assertEqual(out.stdout.decode(), expected)
 
 
 if __name__ == "__main__":

@@ -174,12 +174,16 @@ sent right after it, so ordering is preserved.
 python3 -m unittest discover -s ide/tests -v
 ```
 
-The last test class drives a real interpreter through the same code the
-GUI uses (evaluation, errors and restarts, interrupts, loading a file,
-the completion dump); it is skipped when no `mit-scheme` is found.
+Some tests drive a real interpreter through the same code the GUI uses
+(evaluation, errors and restarts, interrupts, loading a file, the
+completion dump); they are skipped when no `mit-scheme` is found. The
+tests that open the real window also need Tk and a display. On a
+headless machine, put `xvfb-run -a` in front of the command.
 
 ## Known limits
 
+- Files must be UTF-8. Others are refused, since saving them would
+  damage the text.
 - One buffer at a time. Open another file and the current one is
   replaced (you are asked to save first).
 - The debugger (`(debug)`, `2 error>` commands such as `(restart 1)`)

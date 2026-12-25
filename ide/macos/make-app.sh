@@ -142,10 +142,12 @@ PATH=/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:${HOME}/opt/mit-scheme/bin:
 export PATH
 
 try_python() {
-    [ -n "$1" ] || return 1
-    command -v "$1" >/dev/null 2>&1 || return 1
-    "$1" -c 'import tkinter' >/dev/null 2>&1 || return 1
-    exec "$1" "${RESOURCES}/mit_scheme_ide.py" "$@"
+    PYTHON=$1
+    shift
+    [ -n "${PYTHON}" ] || return 1
+    command -v "${PYTHON}" >/dev/null 2>&1 || return 1
+    "${PYTHON}" -c 'import tkinter' >/dev/null 2>&1 || return 1
+    exec "${PYTHON}" "${RESOURCES}/mit_scheme_ide.py" "$@"
 }
 
 try_python "${MIT_SCHEME_IDE_PYTHON}" "$@"

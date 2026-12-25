@@ -244,7 +244,14 @@ class SchemeProcess:
     ``read_chunks()`` never blocks; call it from the UI loop and feed the
     bytes to an :class:`EmacsProtocolParser`.  It yields ``None`` once when
     the process has closed its output.
+
+    At most ``MAX_CHUNKS`` unread chunks are kept.  Beyond that the reader
+    stops reading, so a program that prints faster than the UI can draw
+    blocks on its pipe instead of building up a backlog that Stop would
+    have to wait for.
     """
+
+    MAX_CHUNKS = 8
 
     def __init__(self, executable, extra_args=(), cwd=None):
         self.executable = executable
@@ -253,9 +260,10 @@ class SchemeProcess:
             self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, bufsize=0, cwd=cwd,
             start_new_session=True)
-        self._out = queue.Queue()
+        self._out = queue.Queue(self.MAX_CHUNKS)
         self._in = queue.Queue()
         self._eof = False
+        self._closed = False
         threading.Thread(target=self._reader, daemon=True).start()
         threading.Thread(target=self._writer, daemon=True).start()
 
@@ -278,10 +286,18 @@ class SchemeProcess:
                 data = os.read(fd, 65536)
             except OSError:
                 data = b""
-            if not data:
-                self._out.put(None)
+            if not self._put(data or None) or not data:
                 return
-            self._out.put(data)
+
+    def _put(self, item):
+        """Queue ``item``, waiting for room; False once terminated."""
+        while not self._closed:
+            try:
+                self._out.put(item, timeout=0.5)
+                return True
+            except queue.Full:
+                pass
+        return False
 
     def _writer(self):
         stdin = self.proc.stdin
@@ -299,9 +315,13 @@ class SchemeProcess:
             except (BrokenPipeError, OSError, ValueError):
                 return
 
-    def read_chunks(self):
+    @property
+    def output_waiting(self):
+        return not self._out.empty()
+
+    def read_chunks(self, limit=None):
         chunks = []
-        while True:
+        while limit is None or len(chunks) < limit:
             try:
                 item = self._out.get_nowait()
             except queue.Empty:
@@ -336,6 +356,7 @@ class SchemeProcess:
         threading.Thread(target=go, daemon=True).start()
 
     def terminate(self):
+        self._closed = True
         self._in.put(None)
         if self.alive:
             try:
@@ -1375,6 +1396,7 @@ class Editor(SchemeTextBase):
     def __init__(self, app, master):
         self.frame = ttk.Frame(master)
         self.path = None
+        self.newline = "\n"        # line ending of the file, kept on save
         self._last_local_names = None
 
         self.findbar = ttk.Frame(self.frame)
@@ -1427,12 +1449,13 @@ class Editor(SchemeTextBase):
     def get_text(self):
         return self.text.get("1.0", "end-1c")
 
-    def set_text(self, content, path=None):
+    def set_text(self, content, path=None, newline="\n"):
         self.text.delete("1.0", "end")
         self.text.insert("1.0", content)
         self.text.edit_reset()
         self.text.edit_modified(False)
         self.path = path
+        self.newline = newline
         self.text.mark_set("insert", "1.0")
         self.text.see("1.0")
         self.rehighlight()
@@ -1974,6 +1997,7 @@ class IDE:
         self.repl_ready = False
         self.hidden_active = False
         self.hidden_queue = []       # (expression, callback)
+        self.hidden_job = None
         self.pending_sends = []
         self.output_since_prompt = False
         self.refresh_wanted = False
@@ -2291,16 +2315,24 @@ class IDE:
 
     def open_file(self, path):
         path = os.path.abspath(path)
+        newline = "\n"
         try:
-            with open(path, encoding="utf-8", errors="replace") as f:
+            with open(path, encoding="utf-8") as f:
                 content = f.read()
+                if isinstance(f.newlines, str):      # None or a tuple if mixed
+                    newline = f.newlines
+        except UnicodeDecodeError:
+            # Showing it with replacement characters would destroy the
+            # original bytes on the next save.
+            messagebox.showerror(APP_NAME, "Cannot open %s:\nit is not UTF-8 text." % path)
+            return
         except OSError as e:
             if not os.path.exists(path):
                 content = ""       # new file to be created on save
             else:
                 messagebox.showerror(APP_NAME, "Cannot open %s:\n%s" % (path, e))
                 return
-        self.editor.set_text(content, path)
+        self.editor.set_text(content, path, newline)
         self._add_recent(path)
         self.update_title()
         self.editor.text.focus_set()
@@ -2324,9 +2356,11 @@ class IDE:
         if content and not content.endswith("\n"):
             content += "\n"
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(content)
-        except OSError as e:
+            # encode first: a failure must not leave a truncated file
+            data = content.replace("\n", self.editor.newline).encode("utf-8")
+            with open(path, "wb") as f:
+                f.write(data)
+        except (OSError, UnicodeEncodeError) as e:
             messagebox.showerror(APP_NAME, "Cannot save %s:\n%s" % (path, e))
             return False
         self.editor.path = path
@@ -2360,6 +2394,7 @@ class IDE:
             self.console.note("No mit-scheme executable found.  Use Run \u2192 Choose Interpreter\u2026, "
                               "pass --scheme PATH, or set MIT_SCHEME_EXE.")
             return False
+        self._cancel_hidden_job()
         self.parser = EmacsProtocolParser()
         self.repl_ready = False
         self.hidden_active = False
@@ -2379,6 +2414,11 @@ class IDE:
         self.request_hidden(dump_expression(self.dump_path, skip_global=False),
                             lambda: self._load_dump(full=True))
         return True
+
+    def _cancel_hidden_job(self):
+        if self.hidden_job is not None:
+            self.root.after_cancel(self.hidden_job)
+            self.hidden_job = None
 
     def restart_scheme(self):
         if self.proc is not None:
@@ -2434,6 +2474,24 @@ class IDE:
             for s in sends:
                 self._send_now(s)
             return
+        if self.hidden_job is None and (
+                self.hidden_queue or (self.refresh_wanted and self.first_dump_done)):
+            self.hidden_job = self.root.after(self.HIDDEN_DELAY, self._dispatch_hidden)
+
+    # Scheme reports "ready" after each expression even when it has more
+    # typed-ahead input to read.  An invisible evaluation sent then would
+    # queue up behind that input: its results would be hidden, or a
+    # (read-line) in it would swallow the invisible expression.  So wait
+    # this long (ms) to see whether Scheme starts on something else.
+    HIDDEN_DELAY = 80
+
+    def _dispatch_hidden(self):
+        self.hidden_job = None
+        if self.proc is None or not self.proc.alive or self.hidden_active or not self.repl_ready:
+            return                   # the next "ready" schedules it again
+        if self.proc.output_waiting:
+            self._dispatch()
+            return
         if self.hidden_queue:
             expr, cb = self.hidden_queue.pop(0)
             self.hidden_active = True
@@ -2444,8 +2502,9 @@ class IDE:
             return
         if self.refresh_wanted and self.first_dump_done:
             self.refresh_wanted = False
-            self.request_hidden(dump_expression(self.dump_path, skip_global=True),
-                                lambda: self._load_dump(full=False))
+            self.hidden_queue.append((dump_expression(self.dump_path, skip_global=True),
+                                      lambda: self._load_dump(full=False)))
+            self._dispatch_hidden()
 
     def _load_dump(self, full):
         try:
@@ -2463,14 +2522,20 @@ class IDE:
     # -- the event loop ----------------------------------------------------
 
     def poll(self):
-        if self.proc is not None:
-            for chunk in self.proc.read_chunks():
-                if chunk is None:
-                    self._on_exit()
-                    break
-                for ev in self.parser.feed(chunk):
-                    self.handle_event(ev)
-        self.root.after(30, self.poll)
+        # Work in short slices so that the window (and the Stop button)
+        # stays responsive while a program prints without pause.
+        deadline = time.monotonic() + 0.02
+        while self.proc is not None and time.monotonic() < deadline:
+            chunks = self.proc.read_chunks(limit=1)
+            if not chunks:
+                break
+            if chunks[0] is None:
+                self._on_exit()
+                break
+            for ev in self.parser.feed(chunks[0]):
+                self.handle_event(ev)
+        busy = self.proc is not None and self.proc.output_waiting
+        self.root.after(5 if busy else 30, self.poll)
 
     def _on_exit(self):
         code = self.proc.returncode
@@ -2508,6 +2573,7 @@ class IDE:
         elif kind == "read-start":
             pass
         elif kind == "read-finish":
+            self.repl_ready = False
             if not self.hidden_active:
                 self.set_state("Evaluating\u2026")
         elif kind == "value":
@@ -2623,10 +2689,15 @@ class IDE:
         except tk.TclError:
             pass
         self.prefs.save()
+        self.cleanup()
+        self.root.destroy()
+
+    def cleanup(self):
+        """Stop the interpreter and remove the temporary files."""
         if self.proc is not None:
             self.proc.terminate()
+            self.proc = None
         shutil.rmtree(self.tmpdir, ignore_errors=True)
-        self.root.destroy()
 
 
 def parse_args(argv):
@@ -2662,7 +2733,15 @@ def main(argv=None):
         root.tk.call("tk", "scaling")
     except tk.TclError:
         pass
-    IDE(root, args)
+    app = IDE(root, args)
+
+    def on_signal(signum, frame):
+        # Without this, closing the terminal or logging out would leave the
+        # interpreter behind, spinning on its closed console.
+        app.cleanup()
+        sys.exit(128 + signum)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, on_signal)
     root.mainloop()
     return 0
 
