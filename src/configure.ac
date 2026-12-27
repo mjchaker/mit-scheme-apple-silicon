@@ -267,12 +267,28 @@ directory, which is usually `/usr/local/lib/mit-scheme-${mit_scheme_native_code}
     fi
 fi
 
-# A 32bit host running LIAR/svm needs a large heap.
-case ${mit_scheme_native_code} in
-svm1-32be|svm1-32le)
-    HOST_COMPILER_HEAP="--heap 10000"
-    ;;
-esac
+# Give the host a large heap, because loading the compiler and dumping
+# the tools bands can exhaust the default one.  To override, set HOST_COMPILER_HEAP when running configure,
+# e.g. HOST_COMPILER_HEAP="--heap 100000".
+if test x"${HOST_COMPILER_HEAP}" = x; then
+    case ${mit_scheme_native_code} in
+    svm1-32be|svm1-32le)
+	# A 32bit host running LIAR/svm.
+	HOST_COMPILER_HEAP="--heap 10000"
+	;;
+    *)
+	# A 32bit host can't allocate this much, so make sure it works.
+	AC_MSG_CHECKING([whether the host scheme can use a large heap])
+	if "${MIT_SCHEME_EXE}" --heap 200000 --batch-mode --no-init-file --eval '(%exit)' >/dev/null 2>&1 </dev/null;
+	then
+	    HOST_COMPILER_HEAP="--heap 200000"
+	    AC_MSG_RESULT([yes])
+	else
+	    AC_MSG_RESULT([no, using its default heap])
+	fi
+	;;
+    esac
+fi
 
 if test x"${enable_x11}" = x && test x"${enable_default_plugins}" = xyes; then
     AC_PATH_X

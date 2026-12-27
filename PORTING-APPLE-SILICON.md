@@ -498,6 +498,8 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    exceed fixnum range).  The real fix belongs in the x86-64 backend:
    use the binary `(IMUL Q target temp)` form when the constant does
    not fit, as `load-fixnum-constant`'s multiply case already does.
+   Since fixed that way in this tree; the two-shift workaround is still
+   in place because an unpatched 12.1 host needs it.
    **Also worth reporting upstream.**
 4. **Default host heap too small for the tools band dump**, with a
    maximally misleading symptom: loading the compiled compiler into

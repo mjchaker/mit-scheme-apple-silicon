@@ -41,6 +41,7 @@ USA.
 
 (define known-tests
   '(
+    "compiler/test-checked-shift"
     "compiler/test-closure"
     ("compiler/test-fasdump" (compiler portable-fasdump))
     "compiler/test-fgopt-conect"

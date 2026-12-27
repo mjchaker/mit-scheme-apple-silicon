@@ -818,10 +818,10 @@ USA.
 	  ((positive? n)
 	   (if (and overflow? (> n 1))
 	       ;; SHL fails to set the overflow flag for n>1, so
-	       ;; instead we multiply by an immediate.
-	       (with-unsigned-immediate-operand (expt 2 n)
-		 (lambda (operand)
-		   (LAP (IMUL Q ,target ,target ,operand))))
+	       ;; instead we multiply by a constant.  For n >= 31 the
+	       ;; multiplier doesn't fit in IMUL's signed 32-bit
+	       ;; immediate; MULTIPLY-FIXNUM-CONSTANT handles that.
+	       (multiply-fixnum-constant target (expt 2 n) overflow?)
 	       (LAP (SHL Q ,target (&U ,n)))))
 	  (else
 	   (assert (not overflow?))
