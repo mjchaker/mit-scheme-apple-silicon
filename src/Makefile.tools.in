@@ -165,8 +165,8 @@ tools/syntaxer.com: tools/runtime.com
 	 echo '  (with-working-directory-pathname "tools/star-parser"' && \
 	 echo '    (lambda () (load "load")))' && \
 	 echo '  (disk-save "$@"))') \
-	| '$(MIT_SCHEME_EXE)' --library tools --band tools/runtime.com \
-		--batch-mode --no-init-file
+	| '$(MIT_SCHEME_EXE)' $(HOST_COMPILER_HEAP) --library tools \
+		--band tools/runtime.com --batch-mode --no-init-file
 
 tools/compiler.com: $(CCTYPE)-compiler
 tools/compiler.com: $(CCTYPE)-cref
@@ -183,8 +183,8 @@ tools/compiler.com: tools/runtime.com
 	 echo '  (with-working-directory-pathname "tools/compiler"' && \
 	 echo '    (lambda () (load "make")))' && \
 	 echo '  (disk-save "$@"))') \
-	| '$(MIT_SCHEME_EXE)' --library tools --band tools/runtime.com \
-		--batch-mode --no-init-file
+	| '$(MIT_SCHEME_EXE)' $(HOST_COMPILER_HEAP) --library tools \
+		--band tools/runtime.com --batch-mode --no-init-file
 
 .PHONY: clean-coms
 clean-coms:
