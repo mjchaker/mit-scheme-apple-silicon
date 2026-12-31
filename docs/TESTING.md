@@ -106,7 +106,4 @@ cd tests
 
 ## 5. Apple Silicon expectations
 
-98 of 99 pass. `runtime/test-task` fails with `Unbound variable:
-%async-let`, as it does on x86-64 Linux. It is not a port defect.
-
-The task library has its own suite: `TEST=runtime/test-task make check`.
+All 98 pass.

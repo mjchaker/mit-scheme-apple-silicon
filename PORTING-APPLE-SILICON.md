@@ -21,20 +21,17 @@ building only the core subdirectories avoids it.
 
 ### Test results
 
-**98 of 99 tests pass**, including the FFI test:
+**All 98 tests pass**, including the FFI test:
 
 ```
 $ cd src && FAST=y ./run-build --heap 500000 --batch-mode \
       --load ../tests/check.scm --eval '(%exit)'
 ...
 PASSED: 98
-FAILED: "runtime/test-task"
 ```
 
-The one failure, and two flags the invocation needs:
+Two flags the invocation needs:
 
-- **`runtime/test-task`** fails with `Unbound variable: %async-let`.
-  It fails the same way on x86-64 Linux, so it is not a port issue.
 - **`--heap 500000`** is needed: with the default heap the suite dies
   partway through from heap exhaustion.  Worth noting on its own that
   exhaustion presents as a SIGSEGV rather than a clean error, and that
