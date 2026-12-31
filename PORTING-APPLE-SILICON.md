@@ -21,24 +21,17 @@ building only the core subdirectories avoids it.
 
 ### Test results
 
-**96 of 97 tests pass**, including the FFI test:
+**All 98 tests pass**, including the FFI test:
 
 ```
 $ cd src && FAST=y ./run-build --heap 500000 --batch-mode \
       --load ../tests/check.scm --eval '(%exit)'
 ...
-PASSED: 96
-FAILED: "microcode/test-flonum-except"
+PASSED: 98
 ```
 
-The one failure, and two flags the invocation needs:
+Two flags the invocation needs:
 
-- **`microcode/test-flonum-except`** fails because Apple Silicon does
-  not trap floating-point exceptions.  This is a hardware limitation
-  that upstream already documents: `microcode/floenv.h` enables the
-  feget/enable/disableexcept workaround only for `__APPLE__ &&
-  __x86_64__`, commenting "the x86 hardware supports it, but aarch64
-  hardware generally doesn't".  Not a W^X or codegen issue.
 - **`--heap 500000`** is needed: with the default heap the suite dies
   partway through from heap exhaustion.  Worth noting on its own that
   exhaustion presents as a SIGSEGV rather than a clean error, and that
@@ -50,6 +43,26 @@ The one failure, and two flags the invocation needs:
   with `FAST=y`, and its cost varies run to run with the random data,
   which makes it look like a hang.  The harness warns about this at
   startup.
+
+### Floating-point exception traps
+
+Trapping is optional in the ARM architecture, and upstream assumes that
+aarch64 hardware lacks it, but Apple Silicon has it (measured on an M4
+Pro, macOS 27.3.1).  Three things are needed to use it:
+
+- **Enabling traps** (`floenv.c`).  macOS has no `feenableexcept`, so
+  it is implemented by setting the FPCR trap-enable bits, which are the
+  `FE_*` flags shifted left by 8.
+- **Recognizing traps** (`uxsig.c`).  macOS delivers them as `SIGILL`,
+  not `SIGFPE`, with an `si_code` that does not say which exception
+  occurred.  The handler reads the exception syndrome register from the
+  signal context: class `0x2c` is a trapped floating-point exception,
+  and the low bits say which one.  Any other `SIGILL` is still reported
+  as a genuine illegal instruction.
+- **Recovering** (`uxtrap.h`, `uxtrap.c`).  To signal a condition in
+  the context of the trap, the microcode needs the Scheme stack and
+  free pointers (x28 and x20) from the signal context.  Without them it
+  resets the stack, and no handler can catch the error.
 
 ### Build dependencies beyond the base toolchain
 
@@ -189,10 +202,6 @@ image.
 ### Documentation
 
 The Reference Manual and User's Manual apply to this port unchanged.
-The one behavioural difference from other platforms -- floating-point
-exceptions do not trap -- is not a documented interface: the manual
-does not describe FP trapping procedures, so nothing in it is
-contradicted.
 
 ## The problem
 
@@ -498,6 +507,8 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    exceed fixnum range).  The real fix belongs in the x86-64 backend:
    use the binary `(IMUL Q target temp)` form when the constant does
    not fit, as `load-fixnum-constant`'s multiply case already does.
+   Since fixed that way in this tree; the two-shift workaround is still
+   in place because an unpatched 12.1 host needs it.
    **Also worth reporting upstream.**
 4. **Default host heap too small for the tools band dump**, with a
    maximally misleading symptom: loading the compiled compiler into

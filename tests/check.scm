@@ -41,6 +41,7 @@ USA.
 
 (define known-tests
   '(
+    "compiler/test-checked-shift"
     "compiler/test-closure"
     ("compiler/test-fasdump" (compiler portable-fasdump))
     "compiler/test-fgopt-conect"
@@ -128,7 +129,6 @@ USA.
     "runtime/test-syntax"
     "runtime/test-syntax-rename"
     ("runtime/test-syntax-rules" (runtime syntax syntax-rules))
-    "runtime/test-task"
     "runtime/test-thread-queue"
     "runtime/test-trie"
     "runtime/test-ucd-grapheme"

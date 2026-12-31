@@ -30,8 +30,10 @@ USA.
 #include "config.h"
 #include "fasl.h"
 
-/* Defined in cmpint.c; see cmpint.h for the W^X shadow conventions.  */
+#ifndef CC_SUPPORT_P
+/* cmpint.h declares this only when compiled code is supported.  */
 extern unsigned long cc_exec_delta;
+#endif
 
 static void encode_fasl_header (SCHEME_OBJECT *, fasl_header_t *);
 static bool decode_fasl_header (SCHEME_OBJECT *, fasl_header_t *);

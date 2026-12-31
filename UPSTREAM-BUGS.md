@@ -5,7 +5,7 @@ Found 2026-07-18 while bootstrapping a cross-build on macOS 27
 Apple clang 21).  All four verified present in 12.1 and still present
 in upstream master (50fe4bea2, 2026-09-22).  Bugs 1-3 are reported on
 the Savannah tracker (bugs 69124, 69125, 69126); bug 4 overlaps
-patches already in flight upstream.
+upstream patches 10615 and 10607 (see below).
 
 ## 1. Heap out-of-bounds read/write from make-bytevector (memory safety)
 
@@ -61,6 +61,13 @@ x86-64-hosted cross-build of the aarch64 compiler.  The multiply
 case a few lines up already handles the fallback correctly with
 binary `(IMUL Q target temp)`; the shift case should do the same.
 
+Fix: the shift case now calls `multiply-fixnum-constant`, which picks
+the ternary or binary form.  (Fixed in this port, with a regression
+test in `tests/compiler/test-checked-shift.scm`.  Before the fix that
+test failed for every open-coded shift from 31 to 56.  Tested on x86-64
+Linux.)  Upstream reports it fixed in commit bd1bdad59340 (bug 69126,
+2026-12-24).
+
 ## 4. Tools band dump runs out of heap with a misleading error
 
 `Makefile.tools`'s `tools/compiler.com` / `tools/syntaxer.com`
@@ -74,3 +81,24 @@ standalone, which makes this look like fasl corruption rather than
 allocation failure.  Suggested: pass `$(HOST_COMPILER_HEAP)` in
 those recipes, default it non-empty, and make the fasload error
 distinguish out-of-heap from bad-format.
+
+Fix: configure now defaults `HOST_COMPILER_HEAP` to `--heap 200000`
+if the host Scheme can start with that much (32-bit hosts can't), and
+both recipes pass it.  Setting `HOST_COMPILER_HEAP` when running
+configure overrides the default.  (Fixed in this port.)
+
+Upstream overlap, checked 2026-12-27: Savannah patch 10615, applied as
+a26dae744f6f on 2026-12-24, fixes a neighbouring problem.  The small
+`--heap 10000` was chosen by target, which cut the heap on 64-bit hosts
+building for 32-bit SVM; upstream now asks the host its word size.  The
+check here goes by the host too.  Patch 10607 reworks
+`Makefile.tools.in`, so expect a merge conflict there.  Neither
+description mentions the band recipes or a larger 64-bit default.
+
+The failure did not reproduce on x86-64 Linux (host = Ubuntu's 12.1
+package, target = aarch64le).  There the dump succeeds with the default
+heap and with `--heap 1000`; with `--heap 500` it stops with a clear
+`;Aborting!: out of memory`.  `fasload.c` also has a separate error for
+a file too big for the heap.  So the misleading message on macOS may
+have another cause, and the fasload error is left unchanged.  The fix
+has not been retested on macOS.

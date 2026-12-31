@@ -355,6 +355,10 @@ continue_from_trap (int signo, SIGINFO_T info, SIGCONTEXT_T * scp)
 #ifdef CC_IS_SVM
   pc = svm_export_instruction_pointer (pc);
 #endif
+#ifdef CC_SUPPORT_P
+  /* Block offsets below are relative to canonical addresses.  */
+  pc = ((unsigned long) (CC_PC_TO_CANONICAL (pc)));
+#endif
 
   /* Choose new SP and encode location data.  */
   switch (classify_pc (pc, (&block_addr), (&index)))

@@ -77,7 +77,6 @@ SPECIAL_FORMS = frozenset("""
     call-with-current-continuation call/cc call-with-values values
     with-exception-handler the-environment cons-stream declare
     import export include include-ci library
-    async await async-let actor task-group with-task-group
 """.split())
 
 # Forms whose body is indented two columns past the opening paren, in the
