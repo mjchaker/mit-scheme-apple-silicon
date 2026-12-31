@@ -106,9 +106,7 @@ cd tests
 
 ## 5. Apple Silicon expectations
 
-96 of 97 pass. `microcode/test-flonum-except` fails because AArch64
-hardware does not trap floating-point exceptions; upstream's
-`microcode/floenv.h` enables the trapping workaround only for
-`__APPLE__ && __x86_64__`. It is not a port defect.
+98 of 99 pass. `runtime/test-task` fails with `Unbound variable:
+%async-let`, as it does on x86-64 Linux. It is not a port defect.
 
 The task library has its own suite: `TEST=runtime/test-task make check`.

@@ -760,6 +760,19 @@ typedef struct
 #    define SIGCONTEXT_RFREE(scp) (((scp) -> uc_mcontext -> __ss) . __rdi)
 #  endif /* __x86_64__ */
 
+/* The register numbers must match FREE and SSP in cmpauxmd/aarch64.m4.  */
+#  ifdef __aarch64__
+#    define HAVE_SIGCONTEXT
+#    define SIGCONTEXT_FIRST_REG(scp) (& ((scp) -> uc_mcontext -> __ss))
+#    define SIGCONTEXT_NREGS						\
+  (((sizeof (_STRUCT_ARM_THREAD_STATE64)) + (SIZEOF_UNSIGNED_LONG - 1))	\
+   / SIZEOF_UNSIGNED_LONG)
+#    define SIGCONTEXT_SP(scp) (((scp) -> uc_mcontext -> __ss) . __sp)
+#    define SIGCONTEXT_PC(scp) (((scp) -> uc_mcontext -> __ss) . __pc)
+#    define SIGCONTEXT_RFREE(scp) (((scp) -> uc_mcontext -> __ss) . __x[20])
+#    define SIGCONTEXT_SCHSP(scp) (((scp) -> uc_mcontext -> __ss) . __x[28])
+#  endif /* __aarch64__ */
+
 #  define INITIALIZE_UX_SIGNAL_CODES() do				\
 {									\
   DECLARE_UX_SIGNAL_CODE						\

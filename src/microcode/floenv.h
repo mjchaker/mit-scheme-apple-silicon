@@ -41,9 +41,13 @@ USA.
 #  ifdef HAVE_FEXCEPT_T
 #    define scheme_fexcept_t fexcept_t
 #  endif
-#  if (defined (__APPLE__)) && (defined (__x86_64__))
-/* Apple libraries are missing feget/enable/disableexcept.  The x86
-   hardware supports it, but aarch64 hardware generally doesn't.  */
+#  if ((defined (__APPLE__))						\
+       && ((defined (__x86_64__)) || (defined (__aarch64__))))
+/* Apple libraries are missing feget/enable/disableexcept, but the
+   hardware supports trapping on both x86-64 and Apple Silicon.
+   (Trapping is optional in the ARM architecture, and many other
+   aarch64 CPUs lack it.)  Apple Silicon delivers the traps as SIGILL
+   rather than SIGFPE; see sighnd_illegal_instruction in uxsig.c.  */
 #    ifndef HAVE_FEGETEXCEPT
 #      define HAVE_FEGETEXCEPT
 #    endif
@@ -53,7 +57,7 @@ USA.
      extern int fegetexcept(void);
      extern int feenableexcept(unsigned int);
      extern int fedisableexcept(unsigned int);
-#    ifndef FE_DENORMAL
+#    if ((defined (__x86_64__)) && (!defined (FE_DENORMAL)))
 #      define FE_DENORMAL FE_DENORMALOPERAND
 #    endif
 #  endif
