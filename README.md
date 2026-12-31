@@ -183,6 +183,22 @@ the ticket. The executables inside are covered by the notarization
 record and validate online, so a user who copies them out while
 offline may still see a Gatekeeper prompt.
 
+## IDE
+
+[`ide/`](ide/) holds a small desktop IDE for MIT/GNU Scheme: an editor
+with syntax highlighting and completion, a console driving a live REPL,
+and a Run button that loads the buffer into it. It is one Python file
+that needs only the standard library with Tk and a `mit-scheme` binary:
+
+```sh
+python3 ide/mit_scheme_ide.py program.scm
+```
+
+Completion comes from the running interpreter, so builtins show their
+lambda lists and your own definitions complete as soon as they are
+evaluated. `ide/macos/` packages it as a double-clickable app in a
+disk image. See [ide/README.md](ide/README.md).
+
 ## Upstream bugs found
 
 Four bugs in 12.1 surfaced while porting, all still present in
