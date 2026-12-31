@@ -2,10 +2,11 @@
 
 Found 2026-07-18 while bootstrapping a cross-build on macOS 27
 (arm64, host = official 12.1 x86-64 binary dist under Rosetta 2,
-Apple clang 21).  All four verified present in 12.1 and still present
-in upstream master (50fe4bea2, 2026-09-22).  Bugs 1-3 are reported on
-the Savannah tracker (bugs 69124, 69125, 69126); bug 4 overlaps
-upstream patches 10615 and 10607 (see below).
+Apple clang 21).  All four verified present in 12.1 and in upstream
+master as of 50fe4bea2 (2026-09-22).  Bugs 1-3 were reported on the
+Savannah tracker (bugs 69124, 69125, 69126), and upstream reports all
+three fixed on 2026-12-24.  This port has its own fixes, not upstream's
+commits.  Bug 4 overlaps upstream patches 10615 and 10607 (see below).
 
 ## 1. Heap out-of-bounds read/write from make-bytevector (memory safety)
 
@@ -22,6 +23,9 @@ out-of-bounds read and write reachable from ordinary, safe Scheme.
 Fix: bound the argument with `arg_ulong_index_integer(1, 1UL <<
 DATUM_LENGTH)`, the idiom `vector.c` already uses for
 `ALLOCATE-NM-VECTOR` and `%MAKE-RECORD`.  (Fixed in this port.)
+Upstream reports it fixed in commit b25e053de42e (bug 69124,
+2026-12-24), with other bugs of the same class fixed in separate
+commits.
 
 ## 2. Use-after-free in fasdump corrupts every dumped primitive table
 
@@ -39,8 +43,9 @@ with an unprintable `bad-range-argument` from
 `primitive-procedure-arity` (the datum is a primitive with a corrupt
 name read from an `.ext` file).
 
-Fix: capture `next_code` before the commit.  (One-line hoist; patch
-available.)
+Fix: capture `next_code` before the commit.  (Fixed in this port.)
+Upstream reports it fixed in commit 8aeda7fa4619 (bug 69125,
+2026-12-24).
 
 ## 3. x86-64 compiler emits illegal ternary IMUL for checked left shifts >= 31
 
