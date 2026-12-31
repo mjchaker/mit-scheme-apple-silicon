@@ -16,8 +16,7 @@ manuals in `doc/`.
 
 Existing documents at the repository root:
 [PORTING-APPLE-SILICON.md](../PORTING-APPLE-SILICON.md) (design and
-measurements for the port), [CONCURRENCY.md](../CONCURRENCY.md)
-(structured concurrency), [UPSTREAM-BUGS.md](../UPSTREAM-BUGS.md).
+measurements for the port), [UPSTREAM-BUGS.md](../UPSTREAM-BUGS.md).
 
 ## Accuracy notes
 

@@ -89,8 +89,6 @@ Tests: `test-syntax`, `test-syntax-rules`, `test-syntax-rename`.
   `exit-current-thread`, `signal-thread-event`, thread mutexes and
   `with-thread-mutex-lock`. Related: `condvar.scm`, `thread-barrier.scm`,
   `thread-queue.scm`.
-- **Structured concurrency:** `task.scm`, package `(runtime task)`; see
-  [CONCURRENCY.md](../CONCURRENCY.md).
 - **Events** (`events.scm`): distributors such as `event:before-exit`,
   `event:after-restore` and `event:after-restart`.
 - **dynamic-wind and state spaces** (`wind.scm`), continuations
