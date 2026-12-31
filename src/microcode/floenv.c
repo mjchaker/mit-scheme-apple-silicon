@@ -36,7 +36,51 @@ USA.
 
 #ifdef NEED_FEEXCEPT_WORKAROUND
 
-# ifdef __APPLE__
+# if ((defined (__APPLE__)) && (defined (__aarch64__)))
+
+/* Each trap-enable bit in the FPCR is the corresponding FPSR exception
+   flag, which is what the FE_* macros name, shifted left by 8.  Unlike
+   the x86 mask bits, a set bit means that the trap is enabled.  */
+
+#define FPCR_TRAP_SHIFT 8
+
+static int
+change_trapped_exceptions (unsigned int enable, unsigned int disable)
+{
+  fenv_t fenv;
+  unsigned int old_excepts;
+
+  if (fegetenv (&fenv))
+    return (-1);
+  old_excepts = (((fenv.__fpcr) >> FPCR_TRAP_SHIFT) & FE_ALL_EXCEPT);
+  if ((enable | disable) != 0)
+    {
+      (fenv.__fpcr) &=~ (((unsigned long long) (disable & FE_ALL_EXCEPT))
+			 << FPCR_TRAP_SHIFT);
+      (fenv.__fpcr) |= (((unsigned long long) (enable & FE_ALL_EXCEPT))
+			<< FPCR_TRAP_SHIFT);
+      if (fesetenv (&fenv))
+	return (-1);
+    }
+  return (old_excepts);
+}
+
+int fegetexcept(void)
+{
+  return (change_trapped_exceptions (0, 0));
+}
+
+int feenableexcept(unsigned int excepts)
+{
+  return (change_trapped_exceptions (excepts, 0));
+}
+
+int fedisableexcept(unsigned int excepts)
+{
+  return (change_trapped_exceptions (0, excepts));
+}
+
+# elif defined (__APPLE__)
 
 #include <xmmintrin.h>
 

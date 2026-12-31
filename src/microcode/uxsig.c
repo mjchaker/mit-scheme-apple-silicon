@@ -558,6 +558,65 @@ static
 DEFUN_STD_HANDLER (sighnd_hardware_trap,
   (trap_handler ("hardware fault", signo, info, scp)))
 
+#if ((defined (__APPLE__)) && (defined (__aarch64__)))
+
+/* macOS on Apple Silicon delivers trapped floating-point exceptions as
+   SIGILL, with an uninformative si_code.  The exception syndrome
+   register distinguishes them from genuine illegal instructions, and
+   says which floating-point exception it was.  */
+
+#  define SIGILL_MAY_BE_FPE 1
+
+#  define ESR_EC(esr) (((esr) >> 26) & 0x3f)
+#  define ESR_EC_TRAPPED_FP 0x2c /* trapped AArch64 FP exception */
+#  define ESR_FP_TFV (1UL << 23) /* the exception bits are valid */
+#  define ESR_FP_IOF (1UL << 0)
+#  define ESR_FP_DZF (1UL << 1)
+#  define ESR_FP_OFF (1UL << 2)
+#  define ESR_FP_UFF (1UL << 3)
+#  define ESR_FP_IXF (1UL << 4)
+
+static bool recover_from_sigill_p = false;
+
+static bool
+trapped_fp_exception_p (SIGCONTEXT_T * scp, int * code_r)
+{
+  unsigned long esr = (scp -> uc_mcontext -> __es . __esr);
+  if ((ESR_EC (esr)) != ESR_EC_TRAPPED_FP)
+    return (false);
+  (*code_r)
+    = ((! (esr & ESR_FP_TFV)) ? FPE_NOOP
+       : (esr & ESR_FP_IOF) ? FPE_FLTINV
+       : (esr & ESR_FP_DZF) ? FPE_FLTDIV
+       : (esr & ESR_FP_OFF) ? FPE_FLTOVF
+       : (esr & ESR_FP_UFF) ? FPE_FLTUND
+       : (esr & ESR_FP_IXF) ? FPE_FLTRES
+       : FPE_NOOP);
+  return (true);
+}
+
+static
+DEFUN_STD_HANDLER (sighnd_illegal_instruction,
+{
+  int code;
+  if (trapped_fp_exception_p (scp, (&code)))
+    {
+      /* Static because trap_handler saves the pointer.  */
+      static siginfo_t fpe_info;
+      fpe_info = (*info);
+      (fpe_info . si_signo) = SIGFPE;
+      (fpe_info . si_code) = code;
+      clear_float_exceptions ();
+      trap_handler ("floating-point exception", SIGFPE, (&fpe_info), scp);
+    }
+  else if (recover_from_sigill_p)
+    trap_handler ("hardware fault", signo, info, scp);
+  else
+    termination_signal (find_signal_name (signo));
+})
+
+#endif /* __APPLE__ && __aarch64__ */
+
 static
 DEFUN_STD_HANDLER (sighnd_software_trap,
   (trap_handler ("system software fault", signo, info, scp)))
@@ -667,6 +726,14 @@ UX_initialize_signals (void)
   initialize_signal_debugging ();
   bind_handler (SIGINT,		sighnd_control_g);
   bind_handler (SIGFPE,		sighnd_fpe);
+#ifdef SIGILL_MAY_BE_FPE
+  /* Must be bound even when not interactive, like SIGFPE.  Genuine
+     illegal instructions are still treated as they are below: recovered
+     from only when interactive.  */
+  recover_from_sigill_p
+    = ((isatty (STDIN_FILENO)) || option_emacs_subprocess);
+  bind_handler (SIGILL,		sighnd_illegal_instruction);
+#endif
   bind_handler (SIGALRM,	sighnd_timer);
   bind_handler (SIGVTALRM,	sighnd_timer);
   bind_handler (SIGUSR1,	sighnd_save_then_terminate);

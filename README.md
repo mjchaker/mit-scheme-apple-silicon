@@ -10,14 +10,14 @@ for the official releases.
 ## Status
 
 Working. The full tree builds, the native compiler compiles AArch64
-machine code *on* AArch64 and runs it, and **96 of 97 tests pass**.
+machine code *on* AArch64 and runs it, and **98 of 99 tests pass**.
 
-The one failure, `microcode/test-flonum-except`, is an Apple Silicon
-hardware limitation rather than a defect in the port: floating-point
-exceptions do not trap. Upstream documents this itself — `microcode/floenv.h`
-enables the trapping workaround only for `__APPLE__ && __x86_64__`,
-noting "the x86 hardware supports it, but aarch64 hardware generally
-doesn't."
+The one failure, `runtime/test-task`, is not specific to Apple Silicon:
+using `async-let` signals `Unbound variable: %async-let`.
+
+Floating-point exceptions can be trapped, as on other platforms. macOS
+on Apple Silicon delivers them as `SIGILL` rather than `SIGFPE`; the
+microcode tells them apart from genuine illegal instructions.
 
 The [Reference Manual and User's Manual](https://www.gnu.org/software/mit-scheme/documentation/)
 apply to this port unchanged. The one addition to the language is a
