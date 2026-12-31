@@ -494,7 +494,7 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    `next_code` before the commit.  **Worth reporting upstream.**
 3. **x86-64 LIAR emits an illegal ternary IMUL for checked left
    shifts by n >= 32** (`machines/x86-64/rulfix.scm`,
-   `load-fixnum-constant`'s shift case; still present in master): the
+   `load-fixnum-constant`'s shift case; since fixed upstream, bug 69126): the
    shift is open-coded as IMUL by `2^n` to get overflow detection,
    but the ternary IMUL immediate must fit in 32 bits, and for larger
    constants `with-unsigned-immediate-operand` materializes a

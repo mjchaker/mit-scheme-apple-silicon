@@ -185,12 +185,14 @@ offline may still see a Gatekeeper prompt.
 
 ## Upstream bugs found
 
-Four bugs in 12.1 surfaced while porting, all still present in
-upstream master. They are written up in
+Four bugs in 12.1 surfaced while porting. They are written up in
 [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md), most notably a use-after-free in
 `fasdump.c` that silently corrupts the primitive table of every FASL
 file dumped on macOS 26+, and a heap out-of-bounds reachable from
-`make-bytevector`. Bugs 1-3 are filed on the Savannah tracker.
+`make-bytevector`. Bugs 1-3 were filed on the Savannah tracker, and
+upstream reports all three fixed in its source as of 2026-12-24, after
+the 12.1 release. This port carries its own fixes for them rather than
+upstream's commits.
 
 ## Developer documentation
 
