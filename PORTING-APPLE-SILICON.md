@@ -479,8 +479,8 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    violations (`struct cc_entry` even jokes about it).  Building with
    `CFLAGS="-g -O2 -fno-strict-aliasing"` fixes it; we use the same
    flags for the native aarch64 microcode as prophylaxis.
-2. **Use-after-free in fasdump** (`src/microcode/fasdump.c`, present
-   upstream through master as of this writing): `make_prim_renumber`
+2. **Use-after-free in fasdump** (`src/microcode/fasdump.c`, since
+   fixed upstream, bug 69125): `make_prim_renumber`
    registers `free_prim_renumber` with `tat_always`, so
    `transaction_commit()` frees `current_pr`; the code then reads
    `current_pr->next_code` to fill `FASLHDR_N_PRIMITIVES`.  For years
@@ -491,7 +491,7 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    (first symptom: `syntax-runtime` dies on `srfi-1.scm` with an
    unprintable `bad-range-argument` from `primitive-procedure-arity`).
    Fixed here (in both the host tree and this tree) by capturing
-   `next_code` before the commit.  **Worth reporting upstream.**
+   `next_code` before the commit.
 3. **x86-64 LIAR emits an illegal ternary IMUL for checked left
    shifts by n >= 32** (`machines/x86-64/rulfix.scm`,
    `load-fixnum-constant`'s shift case; since fixed upstream, bug 69126): the
@@ -509,7 +509,6 @@ mappings), but two latent 12.1 bugs bite on modern macOS:
    not fit, as `load-fixnum-constant`'s multiply case already does.
    Since fixed that way in this tree; the two-shift workaround is still
    in place because an unpatched 12.1 host needs it.
-   **Also worth reporting upstream.**
 4. **Default host heap too small for the tools band dump**, with a
    maximally misleading symptom: loading the compiled compiler into
    the tools runtime band to `disk-save` `tools/compiler.com` runs
